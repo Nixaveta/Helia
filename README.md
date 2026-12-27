@@ -5,8 +5,8 @@ Helia is a Windows desktop app for managing up to 20 Muse profiles. Each profile
 ## Install or update on Windows x64
 
 1. Install the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if it is missing.
-2. Open [Windows builds](https://github.com/Nixaveta/Helia/actions/workflows/windows.yml), choose a successful run for the version you want, and download **Helia-Windows-x64** under **Artifacts**. GitHub requires sign-in for workflow downloads.
-3. Extract the ZIP. Compare the PowerShell output below with the first field in the accompanying `.sha256` file. Use the downloaded version number in the filename.
+2. Open the [latest GitHub release](https://github.com/Nixaveta/Helia/releases/latest) and download the Windows x64 executable and its matching SHA-256 file under **Assets**.
+3. Compare the PowerShell output below with the first field in the accompanying `.sha256` file. Use the downloaded version number in the filename.
 
    ```powershell
    Get-FileHash .\Helia-1.0.1-Windows-x64.exe -Algorithm SHA256
@@ -53,7 +53,7 @@ rustup target add x86_64-pc-windows-msvc
 
 The script checks that the Cargo and Tauri versions match, runs formatting and tests, and writes the x64 executable and its SHA-256 checksum to `target/dist/` by default. GitHub Actions uploads both files together for pull requests, default branch updates, version tags starting with `v`, and manual runs.
 
-For a new release, update the versions in `Cargo.toml` and `tauri.conf.json`, refresh `Cargo.lock` with `cargo check`, and run the packaging script. Test the executable on Windows by switching profiles, restarting, and checking the pinned account and usage display. Attach the executable and checksum from the same build to the GitHub release.
+For a new release, update the versions in `Cargo.toml` and `tauri.conf.json`, refresh `Cargo.lock` with `cargo check`, and run the packaging script. Test the executable on Windows by switching profiles, restarting, and checking the pinned account and usage display. Push a matching version tag such as `v1.0.1` on the tested commit. The Windows workflow verifies the checksum and publishes both files to GitHub Releases.
 
 ## Credits
 

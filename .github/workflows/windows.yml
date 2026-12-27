@@ -33,3 +33,25 @@ jobs:
           name: Helia-Windows-x64
           path: target/dist/
           if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Helia-Windows-x64
+      - name: Verify and publish Windows release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          exe="Helia-$version-Windows-x64.exe"
+          sha256sum --check "$exe.sha256"
+          gh release create "$GITHUB_REF_NAME" "$exe" "$exe.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Helia $version for Windows x64" \
+            --notes "Download **$exe** and run it with Microsoft Edge WebView2 Runtime installed. Close any previous copy of Helia before upgrading. The accompanying SHA-256 file lets you verify the download."
