@@ -4,6 +4,15 @@ const form = $("form");
 const panel = $("#panel");
 const search = $("#search");
 const accounts = JSON.parse(localStorage.getItem("profiles") || "[]");
+const accountLimit = 20;
+const palette = [
+  ["Apricot", "#ffb16e"], ["Mint", "#84dfc0"], ["Lilac", "#baa4fb"],
+  ["Sky", "#92caff"], ["Rose", "#ff9eac"], ["Lemon", "#e4de84"],
+];
+function atCapacity() {
+  return accounts.length >= accountLimit;
+}
+
 let active;
 let editing;
 let switching = false;
@@ -29,6 +38,14 @@ function save() {
   render();
 }
 
+function paintAvatar(avatar, name, color) {
+  avatar.style.background = color;
+  const [r, g, b] = color.slice(1).match(/../g).map(hex => parseInt(hex, 16));
+  avatar.style.color = 0.299 * r + 0.587 * g + 0.114 * b > 145 ? "#18181b" : "white";
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]);
+  avatar.textContent = initials.join("").toUpperCase() || "+";
+}
+
 function render() {
   const query = search.value.trim().toLowerCase();
   const list = $("#list");
@@ -43,11 +60,12 @@ function render() {
     for (const account of group) {
       const row = $("#row").content.firstElementChild.cloneNode(true);
       row.classList.toggle("active", account === active);
-      const avatar = row.querySelector(".avatar");
-      avatar.style.background = account.color;
-      const [r, g, b] = account.color.slice(1).match(/../g).map((hex) => parseInt(hex, 16));
-      avatar.style.color = 0.299 * r + 0.587 * g + 0.114 * b > 145 ? "#181928" : "white";
-      avatar.textContent = Array.from(account.name)[0].toUpperCase();
+      paintAvatar(row.querySelector(".avatar"), account.name, account.color);
+      if (account.checked && Number.isFinite(account.used)) {
+        const meter = row.querySelector(".meter");
+        meter.style.setProperty("--used", account.used + "%");
+        meter.hidden = false;
+      }
       row.querySelector("strong").textContent = account.name;
       const usage = row.querySelector("small");
       usage.textContent = usageText(account);
@@ -56,14 +74,6 @@ function render() {
       select.title = [account.name, usage.textContent].filter(Boolean).join(" \u2014 ");
       select.setAttribute("aria-label", select.title);
       if (account === active) select.setAttribute("aria-current", "true");
-      // Native WebView2 content covers the area outside the compact rail.
-      // Keep the name inside it, on the side of the avatar with more room.
-      function placeLabel() {
-        const bounds = select.getBoundingClientRect();
-        row.classList.toggle("above", bounds.top > window.innerHeight / 2);
-      }
-      select.onpointerenter = placeLabel;
-      select.onfocus = placeLabel;
       select.disabled = switching;
       select.onclick = () => openProfile(account);
       const pin = row.querySelector(".pin");
@@ -78,18 +88,26 @@ function render() {
       list.append(row);
     }
   }
-  if (!matches.length) {
+  if (accounts.length && !matches.length) {
     const empty = document.createElement("p");
-    empty.textContent = accounts.length ? "No matching accounts" : "No accounts yet";
+    empty.textContent = "No matching accounts";
     list.append(empty);
   }
   document.title = active ? active.name + " \u2014 Helia" : "Helia";
-  $("article").hidden = !!active || switching;
-  $("h1").textContent = lastAccount ? "Welcome back" : "Welcome to Helia";
+  $("article").hidden = !!active || switching || !form.hidden;
+  $("h1").textContent = lastAccount ? "Welcome back." : "Welcome to Helia.";
   $("#hint").textContent = lastAccount
-    ? "Continue with your last account or choose another from the sidebar."
-    : "Add an account and sign in to Muse. Each account keeps its own browser profile on this PC.";
-  $("#start").textContent = lastAccount ? "Open " + lastAccount.name : "Add your first account";
+    ? "Pick up where you left off or choose another Muse account from the sidebar."
+    : "Keep your Muse accounts in one place, each with its own sign-in.";
+  $("#start span").textContent = lastAccount ? "Open " + lastAccount.name : "Add your first account";
+  const full = atCapacity();
+  $("#count").textContent = accounts.length + " / " + accountLimit;
+  $("#add").disabled = full || switching;
+  const label = full ? "Account limit reached" : "Add account";
+  $("#add span").textContent = label;
+  $("#add").title = label;
+  $("#add").setAttribute("aria-label", label);
+  $("#add svg").toggleAttribute("hidden", full);
 }
 
 function setCompact(compact) {
@@ -104,26 +122,52 @@ function setCompact(compact) {
   }
 }
 
+function preview() {
+  const color = $("#color").value;
+  paintAvatar($(".preview .avatar"), $("#name").value, color);
+  for (const chip of document.querySelectorAll(".colors button")) {
+    chip.setAttribute("aria-pressed", chip.value === color);
+  }
+}
+
+for (const [label, color] of palette) {
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.title = label;
+  chip.setAttribute("aria-label", label);
+  chip.style.background = color;
+  chip.value = color;
+  chip.onclick = () => {
+    $("#color").value = color;
+    preview();
+  };
+  $(".colors label").before(chip);
+}
+$("#name").oninput = $("#color").oninput = preview;
+
 function edit(account) {
+  if (!account && atCapacity()) return;
   setCompact(false);
   editing = account;
   $("h2").textContent = account ? "Edit account" : "Add account";
   $("#name").value = account?.name ?? "";
-  $("#color").value = account?.color ?? "#a99aff";
+  $("#color").value = account?.color ?? palette[accounts.length % palette.length][1];
+  $("form .primary").textContent = account ? "Save changes" : "Add and open Muse";
+  preview();
   form.hidden = false;
-  $("#add").hidden = true;
+  $("article").hidden = true;
   $("#name").focus();
 }
 
 function closeEditor() {
   form.hidden = true;
-  $("#add").hidden = false;
+  $("article").hidden = !!active || switching;
 }
 
 form.onsubmit = (event) => {
   event.preventDefault();
   const name = $("#name").value.trim();
-  if (!name || switching) return;
+  if (!name || switching || (!editing && atCapacity())) return;
   const account = editing ?? { id: crypto.randomUUID(), pinned: false };
   account.name = name;
   account.color = $("#color").value;
