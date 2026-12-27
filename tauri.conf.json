@@ -1,6 +1,6 @@
 {
   "productName": "Helia",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "identifier": "com.nixaveta.helia",
   "build": { "frontendDist": "ui" },
   "app": {

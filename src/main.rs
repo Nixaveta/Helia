@@ -45,6 +45,7 @@ async fn open_profile(webview: Webview, id: String, left: f64, top: f64) -> Resu
     }
     let url = WebviewUrl::External("https://muse.ai/".parse().unwrap());
     let builder = WebviewBuilder::new(format!("muse-{id}"), url)
+        .background_color(tauri::webview::Color(22, 22, 25, 255))
         .data_directory(directory)
         .on_navigation(|url| url.scheme() == "https");
     window
