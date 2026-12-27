@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Helia</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <aside>
+    <header><span class="logo" aria-hidden="true"><i></i></span>Helia</header>
+    <label class="search">
+      <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <input id="search" type="search" placeholder="Search accounts" aria-label="Search accounts">
+    </label>
+    <nav id="list" aria-label="Accounts"></nav>
+    <button class="primary" id="add">＋ &nbsp; Add account</button>
+    <form hidden>
+      <h2>Account details</h2>
+      <label>Account name<input id="name" placeholder="e.g. Studio" maxlength="45" required></label>
+      <label>Profile color<input id="color" type="color" value="#a99aff"></label>
+      <div><button type="button" id="cancel">Cancel</button><button class="primary">Save</button></div>
+    </form>
+    <p hidden role="alert" id="error"></p>
+  </aside>
+  <main>
+    <header>
+      <span id="dot" hidden></span><strong id="identity">Workspace</strong>
+      <button id="refresh" hidden>Check usage</button>
+    </header>
+    <section id="panel">
+      <article>
+        <div class="art" aria-hidden="true"><i></i><i></i><i></i></div>
+        <h1>Your Muse workspace</h1>
+        <p id="hint"></p>
+        <button class="primary" id="start">＋ &nbsp; Add your first account</button>
+      </article>
+    </section>
+  </main>
+  <template id="row">
+    <div class="account">
+      <button class="select"><span class="avatar"></span><span class="details"><strong></strong><small></small></span></button>
+      <button class="pin"><svg viewBox="0 0 24 24"><path d="M6 3h12l-2 3v5l3 3v1H5v-1l3-3V6zM12 15v7"/></svg></button>
+      <button class="edit" title="Edit account">•••</button>
+    </div>
+  </template>
+</body>
+</html>

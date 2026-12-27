@@ -1,0 +1,165 @@
+const { invoke } = window.__TAURI__.core;
+const $ = (selector) => document.querySelector(selector);
+const form = $("form");
+const panel = $("#panel");
+const search = $("#search");
+const accounts = JSON.parse(localStorage.getItem("profiles") || "[]");
+let active;
+let editing;
+let switching = false;
+let checkTimer;
+let checking = false;
+
+function save() {
+  localStorage.setItem("profiles", JSON.stringify(accounts));
+  render();
+}
+
+function render() {
+  const query = search.value.trim().toLowerCase();
+  const list = $("#list");
+  list.replaceChildren();
+  const matches = accounts.filter((account) => account.name.toLowerCase().includes(query));
+  for (const pinned of [true, false]) {
+    const group = matches.filter((account) => account.pinned === pinned);
+    if (!group.length) continue;
+    const title = document.createElement("h3");
+    title.textContent = pinned ? "Pinned" : "Accounts";
+    list.append(title);
+    for (const account of group) {
+      const row = $("#row").content.firstElementChild.cloneNode(true);
+      row.classList.toggle("active", account === active);
+      const avatar = row.querySelector(".avatar");
+      avatar.style.background = account.color;
+      const [r, g, b] = account.color.slice(1).match(/../g).map((hex) => parseInt(hex, 16));
+      avatar.style.color = 0.299 * r + 0.587 * g + 0.114 * b > 145 ? "#181928" : "white";
+      avatar.textContent = Array.from(account.name)[0].toUpperCase();
+      row.querySelector("strong").textContent = account.name;
+      const usage = row.querySelector("small");
+      usage.textContent = "Usage unavailable";
+      if (account.checked) {
+        const date = new Date(account.checked);
+        usage.textContent = account.used + "% used · " + date.toLocaleTimeString("en", {timeStyle: "short"});
+        usage.title = "Last checked " + date.toLocaleString("en");
+      }
+      const select = row.querySelector(".select");
+      select.disabled = switching;
+      select.onclick = () => openProfile(account);
+      const pin = row.querySelector(".pin");
+      pin.title = account.pinned ? "Unpin" : "Pin";
+      pin.setAttribute("aria-pressed", account.pinned);
+      pin.onclick = () => {
+        account.pinned = !account.pinned;
+        save();
+      };
+      row.querySelector(".edit").onclick = () => edit(account);
+      list.append(row);
+    }
+  }
+  if (!matches.length) {
+    const empty = document.createElement("p");
+    empty.textContent = accounts.length ? "No matching accounts" : "No accounts yet";
+    list.append(empty);
+  }
+  $("#identity").textContent = switching ? "Opening Muse…" : active?.name ?? "Workspace";
+  $("#dot").hidden = !active;
+  if (active) $("#dot").style.background = active.color;
+  $("#refresh").hidden = !active;
+  $("#start").hidden = !!accounts.length;
+  $("#hint").textContent = accounts.length
+    ? "Choose an account in the sidebar to open Muse."
+    : "Add an account and sign in to Muse. Each account keeps its own browser profile on this PC.";
+}
+
+function edit(account) {
+  editing = account;
+  $("#name").value = account?.name ?? "";
+  $("#color").value = account?.color ?? "#a99aff";
+  form.hidden = false;
+  $("#add").hidden = true;
+  $("#name").focus();
+}
+
+function closeEditor() {
+  form.hidden = true;
+  $("#add").hidden = false;
+}
+
+form.onsubmit = (event) => {
+  event.preventDefault();
+  const name = $("#name").value.trim();
+  if (!name || switching) return;
+  const account = editing ?? { id: crypto.randomUUID(), pinned: false };
+  account.name = name;
+  account.color = $("#color").value;
+  if (!editing) accounts.push(account);
+  search.value = "";
+  save();
+  closeEditor();
+  if (!editing) openProfile(account);
+};
+
+async function checkUsage() {
+  if (!active || checking) return;
+  const profile = active;
+  checking = true;
+  $("#refresh").disabled = true;
+  $("#refresh").textContent = "Checking…";
+  try {
+    const used = await invoke("usage", { id: profile.id });
+    if (active !== profile) return;
+    if (used === null) {
+      delete profile.used;
+      delete profile.checked;
+    } else {
+      profile.used = used;
+      profile.checked = Date.now();
+    }
+    save();
+  } catch {
+    if (active === profile) showError("Could not check usage. Try again from Muse settings.");
+  } finally {
+    checking = false;
+    $("#refresh").disabled = false;
+    $("#refresh").textContent = "Check usage";
+  }
+}
+
+function showError(message) {
+  $("#error").textContent = message;
+  $("#error").hidden = false;
+}
+
+async function openProfile(account) {
+  if (switching || account === active) return;
+  clearTimeout(checkTimer);
+  switching = true;
+  active = null;
+  $("#error").hidden = true;
+  render();
+  const { left, top } = panel.getBoundingClientRect();
+  try {
+    await invoke("open_profile", { id: account.id, left, top });
+    active = account;
+    resize();
+    checkTimer = setTimeout(checkUsage, 5000);
+  } catch {
+    showError("Muse could not open. Select the account to retry.");
+  } finally {
+    switching = false;
+    render();
+  }
+}
+
+function resize() {
+  if (!active) return;
+  const { width, height } = panel.getBoundingClientRect();
+  invoke("resize_muse", { width, height }).catch(() => showError("Could not resize Muse."));
+}
+
+new ResizeObserver(resize).observe(panel);
+$("#start").onclick = $("#add").onclick = () => edit();
+$("#cancel").onclick = closeEditor;
+$("#refresh").onclick = checkUsage;
+search.oninput = render;
+render();
