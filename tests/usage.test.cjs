@@ -40,3 +40,12 @@ test("missing, invalid and off-site results do not produce usage", async () => {
   assert.equal(await check(payload, "https://example.org"), null);
   assert.equal(payload.length, 1);
 });
+
+test("sidebar labels and separators are valid UTF-8", () => {
+  const source = readFileSync("ui/app.js", "utf8");
+  assert.ok(!source.includes("\uFFFD"));
+  const format = source.slice(source.indexOf("function usageText"), source.indexOf("function save"));
+  const context = { checking: null, failed: null, profile: { checked: Date.now(), used: 42 } };
+  const label = vm.runInNewContext(format + "\nusageText(profile)", context);
+  assert.match(label, /^42% used \u00b7 /);
+});

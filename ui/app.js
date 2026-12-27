@@ -14,13 +14,13 @@ let failed;
 let lastAccount = accounts.find(account => account.id === localStorage.getItem("lastAccount")) ?? accounts[0];
 
 function usageText(account) {
-  if (checking === account) return "Checking usage…";
+  if (checking === account) return "Checking usage\u2026";
   if (!account.checked) return failed === account ? "Usage unavailable" : "";
   const date = new Date(account.checked);
   const current = date.toDateString() === new Date().toDateString();
   const time = date.toLocaleString("en", current ? { timeStyle: "short" } : { month: "short", day: "numeric" });
   const amount = account.used === "unlimited" ? "Unlimited" : account.used + "% used";
-  return amount + (failed === account ? " · Last known " : " · ") + time;
+  return amount + (failed === account ? " \xb7 Last known " : " \xb7 ") + time;
 }
 
 
@@ -53,9 +53,17 @@ function render() {
       usage.textContent = usageText(account);
       usage.hidden = !usage.textContent;
       const select = row.querySelector(".select");
-      select.title = [account.name, usage.textContent].filter(Boolean).join(" — ");
+      select.title = [account.name, usage.textContent].filter(Boolean).join(" \u2014 ");
       select.setAttribute("aria-label", select.title);
       if (account === active) select.setAttribute("aria-current", "true");
+      // Native WebView2 content covers the area outside the compact rail.
+      // Keep the name inside it, on the side of the avatar with more room.
+      function placeLabel() {
+        const bounds = select.getBoundingClientRect();
+        row.classList.toggle("above", bounds.top > window.innerHeight / 2);
+      }
+      select.onpointerenter = placeLabel;
+      select.onfocus = placeLabel;
       select.disabled = switching;
       select.onclick = () => openProfile(account);
       const pin = row.querySelector(".pin");
@@ -75,7 +83,7 @@ function render() {
     empty.textContent = accounts.length ? "No matching accounts" : "No accounts yet";
     list.append(empty);
   }
-  document.title = active ? active.name + " — Helia" : "Helia";
+  document.title = active ? active.name + " \u2014 Helia" : "Helia";
   $("article").hidden = !!active || switching;
   $("h1").textContent = lastAccount ? "Welcome back" : "Welcome to Helia";
   $("#hint").textContent = lastAccount

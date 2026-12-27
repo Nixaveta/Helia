@@ -86,9 +86,25 @@ article button { margin: auto; max-width: 100%; overflow-wrap: anywhere; }
 .art i::after { margin-top: 6px; width: 46px; height: 24px; border-radius: 28px 28px 8px 8px; }
 body.compact { grid-template-columns: 76px 1fr; }
 .compact aside { padding-inline: 10px; }
-.compact :is(.brand, .search, h3, .details, .actions, #add span) { display: none; }
+.compact :is(.brand, .search, h3, .details, .actions), .compact #add span { display: none; }
 .compact header, .compact .select { justify-content: center; padding-inline: 0; }
-.compact nav { margin: 0; }
+.compact nav { margin: 0; padding-block: 4px; }
 .compact .select { padding: 9px 0 !important; }
 .compact #add { padding-inline: 0; }
 .compact .active { box-shadow: inset 3px 0 var(--accent); }
+.compact .select:is(:hover, :focus-visible) .details {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  width: 100%;
+  top: 100%;
+  background: var(--ink);
+  color: white;
+  border-radius: 8px;
+  padding: 7px 4px;
+  pointer-events: none;
+}
+.compact .above .select:is(:hover, :focus-visible) .details { top: auto; bottom: 100%; }
+.compact .details strong { font-size: 12px; line-height: 16px; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+.compact .details small { display: none; }
