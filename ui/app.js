@@ -8,7 +8,21 @@ let active;
 let editing;
 let switching = false;
 let checkTimer;
-let checking = false;
+let generation = 0;
+let checking;
+let failed;
+let lastAccount = accounts.find(account => account.id === localStorage.getItem("lastAccount")) ?? accounts[0];
+
+function usageText(account) {
+  if (checking === account) return "Checking usage…";
+  if (!account.checked) return failed === account ? "Usage unavailable" : "";
+  const date = new Date(account.checked);
+  const current = date.toDateString() === new Date().toDateString();
+  const time = date.toLocaleString("en", current ? { timeStyle: "short" } : { month: "short", day: "numeric" });
+  const amount = account.used === "unlimited" ? "Unlimited" : account.used + "% used";
+  return amount + (failed === account ? " · Last known " : " · ") + time;
+}
+
 
 function save() {
   localStorage.setItem("profiles", JSON.stringify(accounts));
@@ -36,17 +50,17 @@ function render() {
       avatar.textContent = Array.from(account.name)[0].toUpperCase();
       row.querySelector("strong").textContent = account.name;
       const usage = row.querySelector("small");
-      usage.textContent = "Usage unavailable";
-      if (account.checked) {
-        const date = new Date(account.checked);
-        usage.textContent = account.used + "% used Â· " + date.toLocaleTimeString("en", {timeStyle: "short"});
-        usage.title = "Last checked " + date.toLocaleString("en");
-      }
+      usage.textContent = usageText(account);
+      usage.hidden = !usage.textContent;
       const select = row.querySelector(".select");
+      select.title = [account.name, usage.textContent].filter(Boolean).join(" — ");
+      select.setAttribute("aria-label", select.title);
+      if (account === active) select.setAttribute("aria-current", "true");
       select.disabled = switching;
       select.onclick = () => openProfile(account);
       const pin = row.querySelector(".pin");
       pin.title = account.pinned ? "Unpin" : "Pin";
+      pin.setAttribute("aria-label", pin.title);
       pin.setAttribute("aria-pressed", account.pinned);
       pin.onclick = () => {
         account.pinned = !account.pinned;
@@ -61,18 +75,31 @@ function render() {
     empty.textContent = accounts.length ? "No matching accounts" : "No accounts yet";
     list.append(empty);
   }
-  $("#identity").textContent = switching ? "Opening Museâ€¦" : active?.name ?? "Workspace";
-  $("#dot").hidden = !active;
-  if (active) $("#dot").style.background = active.color;
-  $("#refresh").hidden = !active;
-  $("#start").hidden = !!accounts.length;
-  $("#hint").textContent = accounts.length
-    ? "Choose an account in the sidebar to open Muse."
+  document.title = active ? active.name + " — Helia" : "Helia";
+  $("article").hidden = !!active || switching;
+  $("h1").textContent = lastAccount ? "Welcome back" : "Welcome to Helia";
+  $("#hint").textContent = lastAccount
+    ? "Continue with your last account or choose another from the sidebar."
     : "Add an account and sign in to Muse. Each account keeps its own browser profile on this PC.";
+  $("#start").textContent = lastAccount ? "Open " + lastAccount.name : "Add your first account";
+}
+
+function setCompact(compact) {
+  document.body.classList.toggle("compact", compact);
+  localStorage.setItem("compact", String(compact));
+  const label = compact ? "Expand sidebar" : "Collapse sidebar";
+  $("#collapse").title = label;
+  $("#collapse").setAttribute("aria-label", label);
+  if (compact) {
+    search.value = "";
+    render();
+  }
 }
 
 function edit(account) {
+  setCompact(false);
   editing = account;
+  $("h2").textContent = account ? "Edit account" : "Add account";
   $("#name").value = account?.name ?? "";
   $("#color").value = account?.color ?? "#a99aff";
   form.hidden = false;
@@ -93,39 +120,38 @@ form.onsubmit = (event) => {
   account.name = name;
   account.color = $("#color").value;
   if (!editing) accounts.push(account);
+  if (!lastAccount) lastAccount = account;
   search.value = "";
   save();
   closeEditor();
   if (!editing) openProfile(account);
 };
 
-async function checkUsage() {
-  if (!active || checking) return;
-  const profile = active;
-  checking = true;
-  $("#refresh").disabled = true;
-  $("#refresh").textContent = "Checkingâ€¦";
+async function checkUsage(profile, version, retry = true) {
+  if (version !== generation) return;
+  checking = profile;
+  render();
+  let used = null;
   try {
-    const used = await invoke("usage", { id: profile.id });
-    if (active !== profile) return;
-    if (used === null) {
-      delete profile.used;
-      delete profile.checked;
-    } else {
-      profile.used = used;
-      profile.checked = Date.now();
-    }
-    save();
+    used = await invoke("usage", { id: profile.id });
   } catch {
-    if (active === profile) showError("Could not check usage. Try again from Muse settings.");
-  } finally {
-    checking = false;
-    $("#refresh").disabled = false;
-    $("#refresh").textContent = "Check usage";
+    // A navigation during sign-in can interrupt the first read.
   }
+  if (version !== generation) return;
+  checking = null;
+  if (used === null) {
+    failed = profile;
+    if (retry) checkTimer = setTimeout(() => checkUsage(profile, version, false), 20000);
+  } else {
+    failed = null;
+    profile.used = used;
+    profile.checked = Date.now();
+  }
+  save();
 }
 
 function showError(message) {
+  setCompact(false);
   $("#error").textContent = message;
   $("#error").hidden = false;
 }
@@ -133,6 +159,9 @@ function showError(message) {
 async function openProfile(account) {
   if (switching || account === active) return;
   clearTimeout(checkTimer);
+  const version = ++generation;
+  checking = null;
+  failed = null;
   switching = true;
   active = null;
   $("#error").hidden = true;
@@ -142,7 +171,9 @@ async function openProfile(account) {
     await invoke("open_profile", { id: account.id, left, top });
     active = account;
     resize();
-    checkTimer = setTimeout(checkUsage, 5000);
+    lastAccount = account;
+    localStorage.setItem("lastAccount", account.id);
+    checkTimer = setTimeout(() => checkUsage(account, version), 5000);
   } catch {
     showError("Muse could not open. Select the account to retry.");
   } finally {
@@ -153,13 +184,15 @@ async function openProfile(account) {
 
 function resize() {
   if (!active) return;
-  const { width, height } = panel.getBoundingClientRect();
-  invoke("resize_muse", { width, height }).catch(() => showError("Could not resize Muse."));
+  const { left, top, width, height } = panel.getBoundingClientRect();
+  invoke("resize_muse", { left, top, width, height }).catch(() => showError("Could not resize Muse."));
 }
 
 new ResizeObserver(resize).observe(panel);
-$("#start").onclick = $("#add").onclick = () => edit();
+$("#start").onclick = () => lastAccount ? openProfile(lastAccount) : edit();
+$("#add").onclick = () => edit();
 $("#cancel").onclick = closeEditor;
-$("#refresh").onclick = checkUsage;
+$("#collapse").onclick = () => setCompact(!document.body.classList.contains("compact"));
+setCompact(accounts.length > 0 && localStorage.getItem("compact") === "true");
 search.oninput = render;
 render();

@@ -58,36 +58,63 @@ async fn open_profile(webview: Webview, id: String, left: f64, top: f64) -> Resu
 }
 
 #[tauri::command]
-async fn resize_muse(webview: Webview, width: f64, height: f64) -> Result<(), String> {
+async fn resize_muse(
+    webview: Webview,
+    left: f64,
+    top: f64,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
     require_shell(&webview)?;
     for child in webview.window().webviews() {
         if child.label().starts_with("muse-") {
             child
-                .set_size(LogicalSize::new(width.max(1.), height.max(1.)))
+                .set_bounds(tauri::Rect {
+                    position: LogicalPosition::new(left, top).into(),
+                    size: LogicalSize::new(width.max(1.), height.max(1.)).into(),
+                })
                 .map_err(message)?;
         }
     }
     Ok(())
 }
 
-#[tauri::command]
-async fn usage(webview: Webview, id: String) -> Result<Option<u8>, String> {
-    require_shell(&webview)?;
-    let label = format!("muse-{}", profile_id(&id)?);
-    let Some(child) = webview.get_webview(&label) else {
-        return Ok(None);
-    };
+async fn evaluate(child: &Webview, script: String) -> Result<serde_json::Value, String> {
     let (tx, mut rx) = tokio::sync::mpsc::channel(1);
     child
-        .eval_with_callback(include_str!("usage.js"), move |value| {
+        .eval_with_callback(script, move |value| {
             let _ = tx.try_send(value);
         })
         .map_err(message)?;
-    let value = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+    let response = tokio::time::timeout(Duration::from_secs(2), rx.recv())
         .await
         .ok()
-        .flatten();
-    Ok(value.and_then(|s| s.parse().ok()).filter(|n| *n <= 100))
+        .flatten()
+        .ok_or("Muse is not responding")?;
+    serde_json::from_str(&response).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn usage(webview: Webview, id: String) -> Result<serde_json::Value, String> {
+    require_shell(&webview)?;
+    let label = format!("muse-{}", profile_id(&id)?);
+    let child = webview.get_webview(&label).ok_or("Profile closed")?;
+    // WebView2 returns immediately for Promises. Poll only this request's scalar result.
+    let key = format!("__helia_{}", Uuid::new_v4().simple());
+    let script = include_str!("usage.js").replace("__HELIA_RESULT__", &key);
+    let mut value = evaluate(&child, script).await?;
+    for _ in 0..48 {
+        if value != "pending" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        value = evaluate(&child, format!("window.{key} ?? null")).await?;
+    }
+    if value == "unlimited" || value.as_u64().is_some_and(|n| n <= 100) {
+        Ok(value)
+    } else {
+        Ok(serde_json::Value::Null)
+    }
 }
 
 fn main() {
