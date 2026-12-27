@@ -26,7 +26,7 @@ try {
     $exe = Join-Path $output $name
     Copy-Item (Join-Path $metadata.target_directory "$target/release/helia.exe") $exe
     $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
-    "$hash  $name" | Set-Content "$exe.sha256" -Encoding ascii
+    "$hash  $name`n" | Set-Content -NoNewline "$exe.sha256" -Encoding ascii
     Write-Host "Built $exe"
 } finally {
     Pop-Location
