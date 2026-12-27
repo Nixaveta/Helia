@@ -5,10 +5,17 @@ const panel = $("#panel");
 const search = $("#search");
 const accounts = JSON.parse(localStorage.getItem("profiles") || "[]");
 const accountLimit = 20;
-const palette = [
-  ["Apricot", "#ffb16e"], ["Mint", "#84dfc0"], ["Lilac", "#baa4fb"],
-  ["Sky", "#92caff"], ["Rose", "#ff9eac"], ["Lemon", "#e4de84"],
-];
+const sort = $("#sort");
+sort.value = localStorage.getItem("sort") || "name";
+if (!sort.value) sort.value = "name";
+sort.onchange = () => {
+  localStorage.setItem("sort", sort.value);
+  render();
+};
+
+let panelTimer;
+let today = calendarDay(new Date());
+
 function atCapacity() {
   return accounts.length >= accountLimit;
 }
@@ -19,38 +26,36 @@ let switching = false;
 let checkTimer;
 let generation = 0;
 let checking;
-let failed;
 let lastAccount = accounts.find(account => account.id === localStorage.getItem("lastAccount")) ?? accounts[0];
 
 function usageText(account) {
   if (checking === account) return "Checking usage\u2026";
-  if (!account.checked) return failed === account ? "Usage unavailable" : "";
-  const date = new Date(account.checked);
-  const current = date.toDateString() === new Date().toDateString();
-  const time = date.toLocaleString("en", current ? { timeStyle: "short" } : { month: "short", day: "numeric" });
+  if (!account.checked) return account.failed ? "Usage unavailable" : "";
   const amount = account.used === "unlimited" ? "Unlimited" : account.used + "% used";
-  return amount + (failed === account ? " \xb7 Last known " : " \xb7 ") + time;
+  return account.failed ? amount + " · Last known" : amount;
 }
 
+function quotaDetails(account) {
+  if (!account) return "";
+  const lines = [usageText(account), resetText(account, today)];
+  if (account.checked) lines.push("Last checked · " + new Date(account.checked).toLocaleString("en"));
+  if (account.tokens) lines.push("Additional tokens · " + account.tokens);
+  if (account.reset) lines.push("Usage panel · " + new Date(account.reset.observed).toLocaleString("en"));
+  return lines.filter(Boolean).join("\n");
+}
 
 function save() {
   localStorage.setItem("profiles", JSON.stringify(accounts));
   render();
 }
 
-function paintAvatar(avatar, name, color) {
-  avatar.style.background = color;
-  const [r, g, b] = color.slice(1).match(/../g).map(hex => parseInt(hex, 16));
-  avatar.style.color = 0.299 * r + 0.587 * g + 0.114 * b > 145 ? "#18181b" : "white";
-  const initials = name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]);
-  avatar.textContent = initials.join("").toUpperCase() || "+";
-}
-
 function render() {
+  $("#quota").textContent = quotaDetails(editing);
   const query = search.value.trim().toLowerCase();
   const list = $("#list");
   list.replaceChildren();
   const matches = accounts.filter((account) => account.name.toLowerCase().includes(query));
+  sortProfiles(matches, sort.value, today);
   for (const pinned of [true, false]) {
     const group = matches.filter((account) => account.pinned === pinned);
     if (!group.length) continue;
@@ -60,18 +65,13 @@ function render() {
     for (const account of group) {
       const row = $("#row").content.firstElementChild.cloneNode(true);
       row.classList.toggle("active", account === active);
-      paintAvatar(row.querySelector(".avatar"), account.name, account.color);
-      if (account.checked && Number.isFinite(account.used)) {
-        const meter = row.querySelector(".meter");
-        meter.style.setProperty("--used", account.used + "%");
-        meter.hidden = false;
-      }
+      row.querySelector(".reset").textContent = resetText(account, today);
       row.querySelector("strong").textContent = account.name;
       const usage = row.querySelector("small");
       usage.textContent = usageText(account);
       usage.hidden = !usage.textContent;
       const select = row.querySelector(".select");
-      select.title = [account.name, usage.textContent].filter(Boolean).join(" \u2014 ");
+      select.title = [account.name, quotaDetails(account)].filter(Boolean).join(" \u2014 ");
       select.setAttribute("aria-label", select.title);
       if (account === active) select.setAttribute("aria-current", "true");
       select.disabled = switching;
@@ -122,38 +122,14 @@ function setCompact(compact) {
   }
 }
 
-function preview() {
-  const color = $("#color").value;
-  paintAvatar($(".preview .avatar"), $("#name").value, color);
-  for (const chip of document.querySelectorAll(".colors button")) {
-    chip.setAttribute("aria-pressed", chip.value === color);
-  }
-}
-
-for (const [label, color] of palette) {
-  const chip = document.createElement("button");
-  chip.type = "button";
-  chip.title = label;
-  chip.setAttribute("aria-label", label);
-  chip.style.background = color;
-  chip.value = color;
-  chip.onclick = () => {
-    $("#color").value = color;
-    preview();
-  };
-  $(".colors label").before(chip);
-}
-$("#name").oninput = $("#color").oninput = preview;
-
 function edit(account) {
   if (!account && atCapacity()) return;
   setCompact(false);
   editing = account;
   $("h2").textContent = account ? "Edit account" : "Add account";
   $("#name").value = account?.name ?? "";
-  $("#color").value = account?.color ?? palette[accounts.length % palette.length][1];
   $("form .primary").textContent = account ? "Save changes" : "Add and open Muse";
-  preview();
+  $("#quota").textContent = quotaDetails(account);
   form.hidden = false;
   $("article").hidden = true;
   $("#name").focus();
@@ -170,7 +146,6 @@ form.onsubmit = (event) => {
   if (!name || switching || (!editing && atCapacity())) return;
   const account = editing ?? { id: crypto.randomUUID(), pinned: false };
   account.name = name;
-  account.color = $("#color").value;
   if (!editing) accounts.push(account);
   if (!lastAccount) lastAccount = account;
   search.value = "";
@@ -183,23 +158,46 @@ async function checkUsage(profile, version, retry = true) {
   if (version !== generation) return;
   checking = profile;
   render();
+  const previousCheck = profile.checked;
   let used = null;
   try {
-    used = await invoke("usage", { id: profile.id });
+    used = await invoke("usage", { id: profile.id, panelOnly: false });
   } catch {
     // A navigation during sign-in can interrupt the first read.
   }
   if (version !== generation) return;
   checking = null;
+  if (profile.checked !== previousCheck) {
+    render();
+    return;
+  }
+  profile.failed = used === null;
   if (used === null) {
-    failed = profile;
     if (retry) checkTimer = setTimeout(() => checkUsage(profile, version, false), 20000);
   } else {
-    failed = null;
     profile.used = used;
     profile.checked = Date.now();
   }
   save();
+}
+
+async function watchPanel(profile, version, previous = null) {
+  if (version !== generation) return;
+  const data = await invoke("usage", { id: profile.id, panelOnly: true }).catch(() => null);
+  if (version !== generation) return;
+  const now = Date.now();
+  const changed = data && (data.reset !== previous?.reset || data.used !== previous?.used ||
+    data.tokens !== previous?.tokens);
+  if (changed && readPanel(profile, data, now)) {
+    if (Number.isInteger(data.used) && data.used >= 0 && data.used <= 100) {
+      profile.used = data.used;
+      profile.checked = now;
+      profile.failed = false;
+      clearTimeout(checkTimer);
+    }
+    save();
+  }
+  panelTimer = setTimeout(() => watchPanel(profile, version, data), 2000);
 }
 
 function showError(message) {
@@ -211,9 +209,9 @@ function showError(message) {
 async function openProfile(account) {
   if (switching || account === active) return;
   clearTimeout(checkTimer);
+  clearTimeout(panelTimer);
   const version = ++generation;
   checking = null;
-  failed = null;
   switching = true;
   active = null;
   $("#error").hidden = true;
@@ -225,6 +223,7 @@ async function openProfile(account) {
     resize();
     lastAccount = account;
     localStorage.setItem("lastAccount", account.id);
+    watchPanel(account, version);
     checkTimer = setTimeout(() => checkUsage(account, version), 5000);
   } catch {
     showError("Muse could not open. Select the account to retry.");
@@ -248,3 +247,11 @@ $("#collapse").onclick = () => setCompact(!document.body.classList.contains("com
 setCompact(accounts.length > 0 && localStorage.getItem("compact") === "true");
 search.oninput = render;
 render();
+
+setInterval(() => {
+  const day = calendarDay(new Date());
+  if (today !== day) {
+    today = day;
+    render();
+  }
+}, 30000);

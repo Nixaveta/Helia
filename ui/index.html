@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Helia</title>
   <link rel="stylesheet" href="style.css">
+  <script defer src="quota.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -18,6 +19,14 @@
     <label class="search">
       <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
       <input id="search" type="search" placeholder="Search accounts" aria-label="Search accounts">
+    </label>
+    <label class="sorting">Sort
+      <select id="sort" aria-label="Sort accounts">
+        <option value="name">Name A–Z</option>
+        <option value="least">Least used</option>
+        <option value="most">Most used</option>
+        <option value="reset">Reset soonest</option>
+      </select>
     </label>
     <nav id="list" aria-label="Accounts"></nav>
     <p hidden role="alert" id="error"></p>
@@ -34,14 +43,8 @@
         </button>
         <h2>Account details</h2>
       </div>
-      <div class="preview"><span class="avatar"></span></div>
       <label>Account name<input id="name" placeholder="e.g. Studio" maxlength="45" required pattern=".*\S.*"></label>
-      <fieldset>
-        <legend>Profile color</legend>
-        <div class="colors">
-          <label title="Custom color"><input id="color" type="color" value="#a99aff" aria-label="Custom color"></label>
-        </div>
-      </fieldset>
+      <p id="quota"></p>
       <button class="primary" type="submit">Save</button>
     </form>
   </aside>
@@ -58,9 +61,7 @@
   <template id="row">
     <div class="account">
       <button class="select">
-        <span class="avatar"></span>
-        <span class="details"><strong></strong><small></small></span>
-        <span class="meter" hidden></span>
+        <span class="details"><strong></strong><small></small><span class="reset"></span></span>
       </button>
       <div class="actions">
         <button class="pin"><svg viewBox="0 0 24 24"><path d="M6 3h12l-2 3v5l3 3v1H5v-1l3-3V6zM12 15v7"/></svg></button>

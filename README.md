@@ -17,13 +17,15 @@ Helia is a Windows desktop app for managing up to 20 Muse profiles. Each profile
 ## Using Helia
 
 1. Run the Windows executable with Microsoft Edge WebView2 Runtime installed.
-2. Click **Add account**, choose a name and color, and sign in on the Muse page.
+2. Click **Add account**, choose a name, and sign in on the Muse page.
 3. Click any account to switch. Choose your side chat in Muse. Open **Search accounts** to filter by name, or hover over a row to pin or edit it.
-4. Use the sidebar toggle to give Muse more space. Hover over an avatar to see the account name.
+4. Choose **Sort** to order by name, usage or upcoming reset within each group. Pinned profiles stay above the others. Compact mode shows names and usage.
 
-The counter shows occupied slots. At 20 profiles, creation is disabled. Existing profiles, including profiles from earlier versions, remain accessible. Editing the name or color keeps the same browser profile. Muse can require sign-in again when a session expires.
+The counter shows occupied slots. At 20 profiles, creation is disabled. Existing profiles, including profiles from earlier versions, remain accessible. Editing the name keeps the same browser profile. Muse can require sign-in again when a session expires.
 
-Helia checks usage five seconds after opening an account and retries once after a failed check. The number and ring show the percentage **used**. A previous reading is marked **Last known** when the refresh fails. Muse can change its subscription response, so verify unexpected readings in Muse.
+Helia checks usage five seconds after opening an account and retries once after a failed check. The number shows the percentage **used**. A previous reading is marked **Last known** when the refresh fails.
+
+Open **Settings → Usage** in Muse for a few seconds to refresh the weekly reset date and additional token balance. Helia checks the visible English panel every two seconds. It infers the year from the local calendar near the observation date. **Reset soonest** places missing and past dates last, with ties sorted by name. Reopen Usage when you see **Needs refresh**. Hover over a profile or edit it to see the last check and separate additional token balance.
 
 ## Windows development
 

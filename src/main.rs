@@ -96,10 +96,17 @@ async fn evaluate(child: &Webview, script: String) -> Result<serde_json::Value, 
 }
 
 #[tauri::command]
-async fn usage(webview: Webview, id: String) -> Result<serde_json::Value, String> {
+async fn usage(
+    webview: Webview,
+    id: String,
+    panel_only: bool,
+) -> Result<serde_json::Value, String> {
     require_shell(&webview)?;
     let label = format!("muse-{}", profile_id(&id)?);
     let child = webview.get_webview(&label).ok_or("Profile closed")?;
+    if panel_only {
+        return evaluate(&child, include_str!("panel.js").into()).await;
+    }
     // WebView2 returns immediately for Promises. Poll only this request's scalar result.
     let key = format!("__helia_{}", Uuid::new_v4().simple());
     let script = include_str!("usage.js").replace("__HELIA_RESULT__", &key);
