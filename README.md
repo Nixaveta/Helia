@@ -48,7 +48,7 @@ Run the same checks and packaging steps as Windows CI from PowerShell.
 ```powershell
 rustup component add rustfmt
 rustup target add x86_64-pc-windows-msvc
-.\scriptsuild.ps1
+.\scripts\build.ps1
 ```
 
 The script checks that the Cargo and Tauri versions match, runs formatting and tests, and writes the x64 executable and its SHA-256 checksum to `target/dist/` by default. GitHub Actions uploads both files together for pull requests, default branch updates, version tags starting with `v`, and manual runs.
