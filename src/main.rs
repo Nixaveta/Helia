@@ -3,6 +3,7 @@
 use std::time::Duration;
 use tauri::{webview::WebviewBuilder, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl};
 use uuid::Uuid;
+mod update;
 
 fn require_shell(view: &Webview) -> Result<(), String> {
     if view.label() == "main" {
@@ -96,10 +97,17 @@ async fn evaluate(child: &Webview, script: String) -> Result<serde_json::Value, 
 }
 
 #[tauri::command]
-async fn usage(webview: Webview, id: String) -> Result<serde_json::Value, String> {
+async fn usage(
+    webview: Webview,
+    id: String,
+    panel_only: bool,
+) -> Result<serde_json::Value, String> {
     require_shell(&webview)?;
     let label = format!("muse-{}", profile_id(&id)?);
     let child = webview.get_webview(&label).ok_or("Profile closed")?;
+    if panel_only {
+        return evaluate(&child, include_str!("panel.js").into()).await;
+    }
     // WebView2 returns immediately for Promises. Poll only this request's scalar result.
     let key = format!("__helia_{}", Uuid::new_v4().simple());
     let script = include_str!("usage.js").replace("__HELIA_RESULT__", &key);
@@ -118,9 +126,49 @@ async fn usage(webview: Webview, id: String) -> Result<serde_json::Value, String
     }
 }
 
+#[tauri::command]
+fn app_version(webview: Webview) -> Result<&'static str, String> {
+    require_shell(&webview)?;
+    Ok(env!("CARGO_PKG_VERSION"))
+}
+
+#[tauri::command]
+async fn check_updates(
+    webview: Webview,
+    pending: tauri::State<'_, tokio::sync::Mutex<Option<String>>>,
+) -> Result<Option<String>, String> {
+    require_shell(&webview)?;
+    if !cfg!(all(windows, target_arch = "x86_64", not(debug_assertions))) {
+        return Err("Updates require a Windows x64 release build.".into());
+    }
+    let mut ready = pending.lock().await;
+    if ready.is_none() {
+        *ready = update::check()
+            .await
+            .map_err(|error| {
+                if error.is::<reqwest::Error>() {
+                    "Could not reach GitHub Releases. Try again later."
+                } else if error.is::<std::io::Error>() {
+                    "Could not install the update. Check folder permissions and free space."
+                } else {
+                    "Update failed. Check the release on GitHub."
+                }
+            })?
+            .map(|version| version.to_string());
+    }
+    Ok(ready.clone())
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![open_profile, resize_muse, usage])
+        .manage(tokio::sync::Mutex::new(None::<String>))
+        .invoke_handler(tauri::generate_handler![
+            open_profile,
+            resize_muse,
+            usage,
+            app_version,
+            check_updates
+        ])
         .run(tauri::generate_context!())
         .expect("Unable to launch Helia");
 }
