@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::time::Duration;
+use tauri::webview::NewWindowResponse;
 use tauri::{webview::WebviewBuilder, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl};
 use uuid::Uuid;
 mod update;
@@ -48,7 +49,19 @@ async fn open_profile(webview: Webview, id: String, left: f64, top: f64) -> Resu
     let builder = WebviewBuilder::new(format!("muse-{id}"), url)
         .background_color(tauri::webview::Color(22, 22, 25, 255))
         .data_directory(directory)
-        .on_navigation(|url| url.scheme() == "https");
+        .on_navigation(|url| url.scheme() == "https")
+        .on_new_window(|url, _| {
+            // WebView2 opens an allowed popup in the originating profile.
+            let host = url.domain().unwrap_or_default();
+            let account_site = ["meta.com", "facebook.com"]
+                .iter()
+                .any(|domain| host == *domain || host.ends_with(&format!(".{domain}")));
+            if url.scheme() == "https" && account_site {
+                NewWindowResponse::Allow
+            } else {
+                NewWindowResponse::Deny
+            }
+        });
     window
         .add_child(
             builder,
