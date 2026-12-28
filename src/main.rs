@@ -174,6 +174,12 @@ async fn check_updates(
 
 fn main() {
     tauri::Builder::default()
+        .on_page_load(|view, payload| {
+            if view.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Finished
+            {
+                view.window().show().expect("Unable to show Helia");
+            }
+        })
         .manage(tokio::sync::Mutex::new(None::<String>))
         .invoke_handler(tauri::generate_handler![
             open_profile,

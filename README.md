@@ -9,7 +9,7 @@ Helia is a Windows desktop app for managing up to 20 Muse profiles. Each profile
 3. Compare the PowerShell output below with the first field in the accompanying `.sha256` file. Use the downloaded version number in the filename.
 
    ```powershell
-   Get-FileHash .\Helia-1.1.1-Windows-x64.exe -Algorithm SHA256
+   Get-FileHash .\Helia-1.1.2-Windows-x64.exe -Algorithm SHA256
    ```
 
 4. Close any running copy of Helia, then launch the new executable under the same Windows user. Keep the existing application data when updating.
