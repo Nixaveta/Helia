@@ -50,6 +50,7 @@ function save() {
 }
 
 function render() {
+  const compact = document.body.classList.contains("compact");
   $("#quota").textContent = quotaDetails(editing);
   const query = search.value.trim().toLowerCase();
   const list = $("#list");
@@ -65,13 +66,17 @@ function render() {
     for (const account of group) {
       const row = $("#row").content.firstElementChild.cloneNode(true);
       row.classList.toggle("active", account === active);
-      row.querySelector(".reset").textContent = resetText(account, today);
+      const reset = row.querySelector(".reset");
+      reset.textContent = resetText(account, today);
+      if (reset.textContent === "Reset unknown" || reset.textContent === "Needs refresh") {
+        reset.title = "Open Muse Settings → Usage to refresh";
+      }
       row.querySelector("strong").textContent = account.name;
       const usage = row.querySelector("small");
       usage.textContent = usageText(account);
-      usage.hidden = !usage.textContent;
+      usage.hidden = compact || !usage.textContent;
       const select = row.querySelector(".select");
-      select.title = [account.name, quotaDetails(account)].filter(Boolean).join(" \u2014 ");
+      select.title = compact ? account.name : [account.name, quotaDetails(account)].filter(Boolean).join(" \u2014 ");
       select.setAttribute("aria-label", select.title);
       if (account === active) select.setAttribute("aria-current", "true");
       select.disabled = switching;
@@ -116,17 +121,15 @@ function setCompact(compact) {
   const label = compact ? "Expand sidebar" : "Collapse sidebar";
   $("#collapse").title = label;
   $("#collapse").setAttribute("aria-label", label);
-  if (compact) {
-    search.value = "";
-    render();
-  }
+  if (compact) search.value = "";
+  render();
 }
 
 function edit(account) {
   if (!account && atCapacity()) return;
   setCompact(false);
   editing = account;
-  $("h2").textContent = account ? "Edit account" : "Add account";
+  $("form h2").textContent = account ? "Edit account" : "Add account";
   $("#name").value = account?.name ?? "";
   $("form .primary").textContent = account ? "Save changes" : "Add and open Muse";
   $("#quota").textContent = quotaDetails(account);
@@ -246,7 +249,44 @@ $("#cancel").onclick = closeEditor;
 $("#collapse").onclick = () => setCompact(!document.body.classList.contains("compact"));
 setCompact(accounts.length > 0 && localStorage.getItem("compact") === "true");
 search.oninput = render;
-render();
+
+const about = $("dialog");
+const check = $("#check");
+$("#about").onclick = () => about.showModal();
+$("#back").onclick = () => about.close();
+invoke("app_version").then(version => {
+  $("#version").textContent = "Version " + version + " · Windows x64";
+});
+
+async function checkUpdates() {
+  if (check.disabled) return;
+  check.disabled = true;
+  $("#status").textContent = "Checking for updates…";
+  $("#about").classList.remove("failed");
+  $("#about").title = "About Helia";
+  try {
+    const version = await invoke("check_updates");
+    if (version) {
+      $("#status").textContent = "Version " + version + " is ready. Close and reopen Helia to use it.";
+      $("#update").textContent = "Restart for " + version;
+      check.hidden = true;
+    } else {
+      $("#status").textContent = "Helia is up to date.";
+    }
+  } catch (error) {
+    $("#status").textContent = String(error);
+    $("#about").classList.add("failed");
+    $("#about").title = "About Helia · Update check failed";
+  } finally {
+    $("#checked").textContent = "Last checked · " + new Date().toLocaleString("en", {
+      month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+    });
+    check.disabled = false;
+  }
+}
+
+check.onclick = checkUpdates;
+checkUpdates();
 
 setInterval(() => {
   const day = calendarDay(new Date());

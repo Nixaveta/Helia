@@ -12,10 +12,25 @@
   <aside>
     <header>
       <div class="brand"><img alt="" src="mark.png">Helia</div>
+      <button id="about" title="About Helia" aria-label="About Helia" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
+      </button>
       <button id="collapse" title="Collapse sidebar" aria-label="Collapse sidebar">
         <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></svg>
       </button>
     </header>
+    <dialog aria-labelledby="about-title">
+      <div class="editor-title">
+        <button id="back" aria-label="Back to accounts">
+          <svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        </button>
+        <h2 id="about-title">About Helia</h2>
+      </div>
+      <p id="version"></p>
+      <p id="status" role="status"></p>
+      <p id="checked"></p>
+      <button class="primary" id="check">Check for updates</button>
+    </dialog>
     <label class="search">
       <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
       <input id="search" type="search" placeholder="Search accounts" aria-label="Search accounts">
@@ -31,6 +46,7 @@
     <nav id="list" aria-label="Accounts"></nav>
     <p hidden role="alert" id="error"></p>
     <footer>
+      <p id="update" role="status"></p>
       <div class="capacity"><span>Account slots</span><span id="count"></span></div>
       <button class="primary" id="add" title="Add account" aria-label="Add account">
         <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg><span>Add account</span>

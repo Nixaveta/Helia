@@ -1,12 +1,12 @@
 {
   "productName": "Helia",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "identifier": "com.nixaveta.helia",
   "build": { "frontendDist": "ui" },
   "app": {
     "withGlobalTauri": true,
     "windows": [
-      { "title": "Helia", "theme": "Dark", "width": 1380, "height": 880, "minWidth": 880, "minHeight": 600 }
+      { "title": "Helia", "theme": "Dark", "maximized": true, "center": true, "width": 1120, "height": 650, "minWidth": 880, "minHeight": 600 }
     ],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
